@@ -612,15 +612,6 @@ window.addEventListener('DOMContentLoaded', () => {
     toast('Batas disimpan');
   };
 
-  $('btnNextMonth').onclick = () => {
-    const next = nextMonthStr(state.activeMonth);
-    askConfirm(
-      `Masuk ke ${next}`,
-      'Pengeluaran bulan ini diarsipkan dan saldo bulan baru otomatis mulai dari Rp 0.',
-      () => applyMonthRolloverZero(next)
-    );
-  };
-
   $('btnClearExpenseMonth').onclick = () => {
     const month = state.activeMonth;
     askConfirm(
