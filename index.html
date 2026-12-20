@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>DompetK</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="mark">D</div>
+        <div>
+          <h1>DompetKu</h1>
+          <div class="sub">Catat pengeluaran & pemasukan bulanan</div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn btn-sm" id="btnCsv">Ekspor CSV</button>
+      </div>
+    </header>
+
+    <div class="alert-banner" id="overspendBanner"></div>
+
+    <section class="hero">
+      <div class="hero-top">
+        <span>Saldo Bersih Bulan Ini</span>
+        <span id="activeMonthLabel">-</span>
+      </div>
+      <div class="hero-val" id="balanceVal">Rp 0</div>
+      <div class="mini-stats">
+        <div class="mini-box">
+          <div class="mini-label">Pemasukan Bulan Ini</div>
+          <div class="mini-val" id="incomeVal">Rp 0</div>
+        </div>
+        <div class="mini-box">
+          <div class="mini-label">Pengeluaran Bulan Ini</div>
+          <div class="mini-val" id="expenseVal">Rp 0</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">Catatan Transaksi</div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="btn btn-sm" id="btnViewArchive">Arsip Bulan</button>
+          <span class="sub" id="txCount">0 item</span>
+        </div>
+      </div>
+      <div class="chips" id="filterChips"></div>
+      <div class="filter-row">
+        <input type="search" id="searchInput" placeholder="Cari catatan, tag, metode..." />
+        <input type="month" id="monthInput" />
+        <button type="button" class="btn btn-sm btn-danger" id="btnClearExpenseMonth">Reset Exp</button>
+      </div>
+      <div class="tx-list" id="txList"></div>
+      <div class="empty" id="emptyMsg" style="display:none;">Belum ada pengeluaran/transaksi di bulan ini.</div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">Batas Pengeluaran per Pos</div>
+        <button type="button" class="btn btn-sm" id="btnOpenBudget">Atur Batas</button>
+      </div>
+      <div class="budget-grid" id="budgetCards"></div>
+    </section>
+
+    <section class="card" id="chartSection">
+      <div class="card-head"><div class="card-title">Pengeluaran per Pos</div></div>
+      <div class="chart-wrap"><canvas id="pocketChart"></canvas></div>
+    </section>
+  </div>
+
+  <div class="dock">
+    <div class="dock-inner">
+      <button type="button" class="btn btn-primary" id="btnOpenTx">Tambah Catatan</button>
+      <button type="button" class="btn" id="btnAddPocket">+ Pos</button>
+      <button type="button" class="btn" id="btnGoChart">Grafik</button>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop" id="txBackdrop">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 id="txSheetTitle">Tambah Transaksi</h2>
+        <button type="button" class="btn btn-sm" id="btnCloseTx">Tutup</button>
+      </div>
+      <div class="toggle">
+        <button type="button" id="tabExp" class="on-exp">Pengeluaran</button>
+        <button type="button" id="tabInc">Pemasukan</button>
+      </div>
+      <form id="txForm">
+        <input type="hidden" id="editId" />
+        <input type="hidden" id="txType" value="expense" />
+        <div class="field">
+          <label for="txAmount">Nominal (Rp)</label>
+          <input type="text" id="txAmount" inputmode="numeric" placeholder="25.000" required />
+        </div>
+        <div class="field">
+          <label for="txPocket">Pos / Kategori</label>
+          <select id="txPocket" required></select>
+        </div>
+        <div class="field">
+          <label for="txDate">Tanggal</label>
+          <input type="date" id="txDate" required />
+        </div>
+        <div class="field">
+          <label for="txNote">Catatan</label>
+          <input type="text" id="txNote" placeholder="Contoh: Warteg, kopi, bensin motor" maxlength="120" />
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="txPayment">Metode Bayar</label>
+            <select id="txPayment">
+              <option value="QRIS">QRIS</option>
+              <option value="Tunai">Tunai</option>
+              <option value="E-Wallet">E-Wallet</option>
+              <option value="Transfer">Transfer</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="txTag">Label / Catatan Tambahan</label>
+            <input type="text" id="txTag" placeholder="Opsional" maxlength="60" />
+          </div>
+        </div>
+        <div class="form-warn" id="txWarn"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;min-height:46px;">Simpan Transaksi</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Sheet Tambah Pos -->
+  <div class="sheet-backdrop" id="pocketBackdrop">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Tambah Pos Baru</h2>
+        <button type="button" class="btn btn-sm" id="btnClosePocket">Tutup</button>
+      </div>
+      <form id="pocketForm">
+        <div class="field">
+          <label for="pocketName">Nama Pos</label>
+          <input type="text" id="pocketName" placeholder="Contoh: Uang Motor" required maxlength="40" />
+        </div>
+        <div class="grid-3">
+          <div class="field"><label for="pocketDaily">Hari</label><input type="text" id="pocketDaily" inputmode="numeric" placeholder="25.000" /></div>
+          <div class="field"><label for="pocketWeekly">Minggu</label><input type="text" id="pocketWeekly" inputmode="numeric" placeholder="150.000" /></div>
+          <div class="field"><label for="pocketMonthly">Bulan</label><input type="text" id="pocketMonthly" inputmode="numeric" placeholder="500.000" /></div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;min-height:46px;">Simpan Pos</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Sheet Atur Batas -->
+  <div class="sheet-backdrop" id="budgetBackdrop">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Atur Batas Pengeluaran</h2>
+        <button type="button" class="btn btn-sm" id="btnCloseBudget">Tutup</button>
+      </div>
+      <form id="budgetForm">
+        <div id="budgetFields"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;min-height:46px;margin-top:8px;">Simpan Batas</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop" id="archiveBackdrop">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Arsip Pengeluaran Bulanan</h2>
+        <button type="button" class="btn btn-sm" id="btnCloseArchive">Tutup</button>
+      </div>
+      <div class="field">
+        <label for="archiveMonthSelect">Pilih Bulan Arsip</label>
+        <select id="archiveMonthSelect"></select>
+      </div>
+      <div id="archiveSummary" class="sub" style="margin-bottom:10px;font-weight:700;"></div>
+      <div class="tx-list" id="archiveList"></div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi -->
+  <div class="sheet-backdrop" id="confirmBackdrop">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 id="confirmTitle">Konfirmasi</h2>
+        <button type="button" class="btn btn-sm" id="btnCloseConfirm">Batal</button>
+      </div>
+      <p id="confirmDesc" class="sub" style="margin-bottom:14px;font-size:0.88rem;"></p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" class="btn" id="btnCancelConfirm">Batal</button>
+        <button type="button" class="btn btn-danger" id="btnOkConfirm">Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</body>
+</html>
