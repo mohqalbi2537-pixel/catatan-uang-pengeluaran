@@ -21,15 +21,8 @@ const SEED_STATE = {
   activeMonth: deviceMonthStr(),
   activeDay: deviceTodayStr(),
   pockets: DEFAULT_POCKETS.map((p) => ({ ...p })),
-  archivedExpenses: {
-    '2026-11': [
-      { id: 'a2', type: 'expense', amount: 110000, pocket: 'motor', month: '2026-11', date: '2026-11-24', note: 'Servis & bensin', payment: 'Tunai', tag: '' }
-    ]
-  },
-  items: [
-    { id: '1', type: 'income', amount: 3500000, pocket: 'pemasukan', month: deviceMonthStr(), date: `${deviceMonthStr()}-01`, note: 'Gaji bulanan', payment: 'Transfer', tag: '' },
-    { id: '4', type: 'expense', amount: 22000, pocket: 'motor', month: deviceMonthStr(), date: deviceTodayStr(), note: 'Bensin motor', payment: 'Tunai', tag: 'harian' }
-  ]
+  archivedExpenses: {},
+  items: []
 };
 
 let state = null;
@@ -167,6 +160,18 @@ function renderPocketChart(canvas, items, pockets) {
     if (t.type !== 'expense') continue;
     const label = (pockets.find((x) => x.id === t.pocket) || { label: t.pocket }).label;
     byPocket[label] = (byPocket[label] || 0) + t.amount;
+  }
+
+  if (!window.Chart) {
+    canvas.style.display = 'none';
+    const fallback = canvas.parentElement.querySelector('.chart-fallback');
+    if (!fallback) {
+      const message = document.createElement('div');
+      message.className = 'empty chart-fallback';
+      message.textContent = 'Grafik tidak dapat dimuat.';
+      canvas.parentElement.appendChild(message);
+    }
+    return;
   }
 
   if (pocketChartInstance) pocketChartInstance.destroy();
@@ -368,7 +373,6 @@ function renderAll() {
   const exp = monthItems.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
   const saldo = inc - exp;
 
-  $('carryInfo').textContent = `Otomatis bulan HP: ${month} · Hari: ${devDay} · Saldo awal: Rp 0`;
   $('activeMonthLabel').textContent = month;
   $('balanceVal').textContent = fmtRp(saldo);
   $('incomeVal').textContent = fmtRp(inc);
@@ -460,7 +464,20 @@ function openTxSheet(tx) {
 }
 
 window.editTx = (id) => { const tx = state.items.find((t) => t.id === id); if (tx) openTxSheet(tx); };
-window.delTx = (id) => { state.items = state.items.filter((t) => t.id !== id); saveState(state); renderAll(); toast('Dihapus'); };
+window.delTx = (id) => {
+  const tx = state.items.find((t) => t.id === id);
+  if (!tx) return;
+  askConfirm(
+    'Hapus transaksi?',
+    `Transaksi "${tx.note || 'Tanpa catatan'}" sebesar ${fmtRp(tx.amount)} akan dihapus.`,
+    () => {
+      state.items = state.items.filter((t) => t.id !== id);
+      saveState(state);
+      renderAll();
+      toast('Transaksi dihapus');
+    }
+  );
+};
 
 window.addEventListener('DOMContentLoaded', () => {
   state = loadState();
@@ -500,6 +517,13 @@ window.addEventListener('DOMContentLoaded', () => {
     b.onclick = (e) => { if (e.target === b) b.classList.remove('open'); };
   });
 
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    [$('txBackdrop'), $('pocketBackdrop'), $('budgetBackdrop'), $('archiveBackdrop'), $('confirmBackdrop')].forEach((b) => {
+      b.classList.remove('open');
+    });
+  });
+
   $('tabExp').onclick = () => { $('txType').value = 'expense'; $('tabExp').className = 'on-exp'; $('tabInc').className = ''; syncTxPocketSelect(); };
   $('tabInc').onclick = () => { $('txType').value = 'income'; $('tabInc').className = 'on-inc'; $('tabExp').className = ''; syncTxPocketSelect(); };
   $('txAmount').oninput = (e) => { e.target.value = fmtNum(e.target.value); updateTxWarning(); };
@@ -509,7 +533,12 @@ window.addEventListener('DOMContentLoaded', () => {
   $('txForm').onsubmit = (e) => {
     e.preventDefault();
     const amount = parseNum($('txAmount').value);
-    if (amount <= 0) return;
+    if (amount <= 0) {
+      $('txWarn').textContent = 'Masukkan nominal yang lebih besar dari Rp 0.';
+      $('txWarn').classList.add('show');
+      $('txAmount').focus();
+      return;
+    }
     const date = $('txDate').value || deviceTodayStr();
     const payload = {
       id: $('editId').value || String(Date.now()),
@@ -603,7 +632,10 @@ window.addEventListener('DOMContentLoaded', () => {
 
   $('searchInput').oninput = renderAll;
   $('monthInput').onchange = () => {
-    $('monthInput').value = state.activeMonth;
+    const selected = $('monthInput').value;
+    if (!selected) return;
+    state.activeMonth = selected;
+    saveState(state);
     renderAll();
   };
 

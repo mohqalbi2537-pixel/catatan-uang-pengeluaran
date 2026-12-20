@@ -16,6 +16,10 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
+button, a, summary, select, label[for], input[type="checkbox"], input[type="radio"] { cursor: pointer; }
+button:disabled, input:disabled, select:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+
 body {
   margin: 0;
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -43,11 +47,11 @@ h1 { margin: 0; font-size: 1.15rem; font-weight: 800; }
 .btn {
   border: 1px solid var(--line); background: var(--surface); color: var(--ink);
   border-radius: 12px; padding: 8px 12px; font-weight: 700; font-size: 0.82rem;
-  cursor: pointer; min-height: 38px;
+  cursor: pointer; min-height: 44px;
 }
 .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn-danger { background: #fff1f2; color: var(--danger); border-color: #fecdd3; }
-.btn-sm { min-height: 32px; padding: 5px 10px; font-size: 0.76rem; }
+.btn-sm { min-height: 44px; padding: 8px 12px; font-size: 0.76rem; }
 
 .alert-banner {
   display: none; background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239;
