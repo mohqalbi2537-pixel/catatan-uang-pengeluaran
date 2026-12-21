@@ -642,6 +642,15 @@ window.addEventListener('DOMContentLoaded', () => {
 
     const lines = [
       `sep=${sep}`,
+      q('LAPORAN TRANSAKSI DOMPETKU'),
+      [q('Periode'), q(month)].join(sep),
+      '',
+      q('RINGKASAN'),
+      [q('Total pemasukan'), q(inc)].join(sep),
+      [q('Total pengeluaran'), q(exp)].join(sep),
+      [q('Saldo bersih'), q(saldo)].join(sep),
+      '',
+      q('DETAIL TRANSAKSI'),
       ['No', 'Tanggal', 'Jenis', 'Pos', 'Catatan', 'Metode', 'Tag', 'Nominal (Rp)'].map(q).join(sep),
       ...rows.map((t, idx) => {
         const p = state.pockets.find((x) => x.id === t.pocket);
@@ -655,11 +664,7 @@ window.addEventListener('DOMContentLoaded', () => {
           t.tag ? `#${t.tag}` : '-',
           t.amount
         ].map(q).join(sep);
-      }),
-      '',
-      ['', '', '', '', '', '', 'Total Pemasukan', inc].map(q).join(sep),
-      ['', '', '', '', '', '', 'Total Pengeluaran', exp].map(q).join(sep),
-      ['', '', '', '', '', '', 'Saldo Bersih', saldo].map(q).join(sep)
+      })
     ];
 
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
