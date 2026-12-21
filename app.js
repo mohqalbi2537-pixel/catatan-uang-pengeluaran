@@ -630,51 +630,83 @@ window.addEventListener('DOMContentLoaded', () => {
     renderAll();
   };
 
-  $('btnCsv').onclick = () => {
-    const month = state.activeMonth;
-    const rows = filteredItems();
-    const sep = ';';
-    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  // Tombol ekspor: sekarang menghasilkan file Excel
+  $('btnCsv').textContent = 'Ekspor Excel';
 
-    const inc = rows.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-    const exp = rows.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-    const saldo = inc - exp;
+  $('btnCsv').onclick = async () => {
+    try {
+      if (!window.ExcelJS) {
+        await new Promise((ok, fail) => {
+          const sc = document.createElement('script');
+          sc.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+          sc.onload = ok;
+          sc.onerror = () => { sc.remove(); fail(); };
+          document.head.appendChild(sc);
+        });
+      }
+      const month = state.activeMonth;
+      const rows = [...filteredItems()].sort((a, b) => a.date.localeCompare(b.date));
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('Laporan', {
+        pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
+      });
+      [6, 24, 20, 30, 12, 16, 20, 20].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
 
-    const lines = [
-      `sep=${sep}`,
-      q('LAPORAN TRANSAKSI DOMPETKU'),
-      [q('Periode'), q(month)].join(sep),
-      '',
-      q('RINGKASAN'),
-      [q('Total pemasukan'), q(inc)].join(sep),
-      [q('Total pengeluaran'), q(exp)].join(sep),
-      [q('Saldo bersih'), q(saldo)].join(sep),
-      '',
-      q('DETAIL TRANSAKSI'),
-      ['No', 'Tanggal', 'Jenis', 'Pos', 'Catatan', 'Metode', 'Tag', 'Nominal (Rp)'].map(q).join(sep),
-      ...rows.map((t, idx) => {
+      const fill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+      const thin = { style: 'thin', color: { argb: 'FFBBBBCC' } };
+      const addRow = (values, { bold, head } = {}) => {
+        const r = ws.addRow(values);
+        r.eachCell({ includeEmpty: true }, (c) => {
+          c.border = { top: thin, left: thin, bottom: thin, right: thin };
+          if (bold || head) c.font = { bold: true, color: { argb: head ? 'FFFFFFFF' : 'FF17122E' } };
+          if (head) c.fill = fill('FF4B32D6');
+          if (typeof c.value === 'number') c.numFmt = '#,##0';
+        });
+        return r;
+      };
+      const title = (text) => { ws.addRow([]); ws.addRow([text]).font = { bold: true, size: 13 }; };
+      const total = (list) => list.reduce((s, t) => s + t.amount, 0);
+      const inc = total(rows.filter((t) => t.type === 'income'));
+      const exp = total(rows.filter((t) => t.type === 'expense'));
+      const periode = new Date(`${month}-01T00:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+
+      ws.addRow(['LAPORAN KEUANGAN DOMPETKU']).font = { bold: true, size: 18, color: { argb: 'FF4B32D6' } };
+      ws.addRow([`Periode: ${periode}`]);
+
+      title('Ringkasan');
+      [['Total Pemasukan', inc], ['Total Pengeluaran', exp], ['Saldo Bersih', inc - exp]].forEach(([label, n]) => {
+        const r = addRow(['', label, n], { bold: true });
+        r.getCell(1).border = {};
+      });
+
+      title('Pengeluaran per Pos');
+      addRow(['No', 'Pos', 'Terpakai (Rp)', 'Batas Bulanan (Rp)'], { head: true });
+      state.pockets.filter((p) => p.type === 'expense').forEach((p, i) => {
+        const used = total(rows.filter((t) => t.type === 'expense' && t.pocket === p.id));
+        const r = addRow([i + 1, p.label, used, p.monthly || 0]);
+        if (p.monthly && used > p.monthly) r.getCell(3).fill = fill('FFFFD9E0');
+      });
+
+      title('Detail Transaksi');
+      addRow(['No', 'Tanggal', 'Pos', 'Catatan', 'Metode', 'Label', 'Pemasukan (Rp)', 'Pengeluaran (Rp)'], { head: true });
+      rows.forEach((t, i) => {
         const p = state.pockets.find((x) => x.id === t.pocket);
-        return [
-          idx + 1,
-          t.date,
-          t.type === 'income' ? 'Pemasukan' : 'Pengeluaran',
-          p ? p.label : t.pocket,
-          t.note || '-',
-          t.payment || '-',
-          t.tag ? `#${t.tag}` : '-',
-          t.amount
-        ].map(q).join(sep);
-      })
-    ];
+        addRow([i + 1, t.date.split('-').reverse().join('/'), p ? p.label : t.pocket, t.note || '', t.payment || '', t.tag || '',
+          t.type === 'income' ? t.amount : '', t.type === 'expense' ? t.amount : '']);
+      });
+      addRow(['', '', '', '', '', 'TOTAL', inc, exp], { bold: true });
 
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `dompetku-${month}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast('CSV rapi diunduh');
+      const data = await wb.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dompetku-${month}.xlsx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast('Excel diunduh');
+    } catch {
+      toast('Gagal membuat Excel, cek internet');
+    }
   };
 
   renderAll();
